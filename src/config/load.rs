@@ -250,6 +250,12 @@ pub fn load_config(path: Option<&Path>) -> Result<Config, VoxtypeError> {
     if let Ok(value) = std::env::var("VOXTYPE_GGUF_STREAMING") {
         config.gguf.get_or_insert_with(Default::default).streaming = parse_bool_env(&value);
     }
+    if let Ok(val) = std::env::var("VOXTYPE_LANGUAGE_WEIGHTS") {
+        match super::parse_language_weights(&val) {
+            Ok(weights) => config.whisper.language_weights = weights,
+            Err(e) => tracing::warn!("Ignoring VOXTYPE_LANGUAGE_WEIGHTS: {}", e),
+        }
+    }
     if let Ok(val) = std::env::var("VOXTYPE_TRANSLATE") {
         config.whisper.translate = parse_bool_env(&val);
     }

@@ -122,6 +122,12 @@ impl SubprocessTranscriber {
         // Single: "en", Auto: "auto", Multiple: "en,fr,de"
         let language_str = self.config.language.as_vec().join(",");
         cmd.arg("--language").arg(&language_str);
+        if !self.config.language_weights.is_empty() {
+            cmd.arg("--language-weights")
+                .arg(crate::config::format_language_weights(
+                    &self.config.language_weights,
+                ));
+        }
         if self.config.translate {
             cmd.arg("--translate");
         }

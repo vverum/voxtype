@@ -45,6 +45,9 @@ pub enum Commands {
         #[arg(long)]
         language: Option<String>,
 
+        #[arg(long, hide = true)]
+        language_weights: Option<String>,
+
         /// Enable translation to English (passed from parent process)
         #[arg(long)]
         translate: bool,

@@ -188,6 +188,23 @@ pub struct Cli {
     )]
     pub language: Option<String>,
 
+    /// Relative weights for languages in a Whisper language set
+    #[arg(
+        long,
+        value_name = "LANG=WEIGHT,...",
+        help_heading = "Whisper",
+        hide_short_help = true,
+        long_help = "Relative weights for the languages in a Whisper language set.\n\
+        When whisper.language is a set such as en,ru, Whisper's detected\n\
+        probability for each language is multiplied by its weight before the\n\
+        most likely one is picked. Unlisted languages weigh 1.0, so lower a\n\
+        weight to make that language harder to pick, or raise it to favour it.\n\
+        Overrides VOXTYPE_LANGUAGE_WEIGHTS and whisper.language_weights.\n\
+        \n\
+        Example: voxtype --language en,ru --language-weights en=1,ru=0.5 daemon"
+    )]
+    pub language_weights: Option<String>,
+
     /// Translate non-English speech to English
     #[arg(long, help_heading = "Transcription")]
     pub translate: bool,

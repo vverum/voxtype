@@ -146,6 +146,12 @@ model = "base.en"
 # See: https://github.com/openai/whisper#available-models-and-languages
 language = "en"
 
+# Relative weights for the languages in a language array. Each detected
+# probability is multiplied by its language's weight (default 1.0) before the
+# most likely language is picked. Lower a weight to make that language harder
+# to pick on short or ambiguous phrases.
+# language_weights = { en = 1.0, fr = 0.5 }
+
 # Translate non-English speech to English
 translate = false
 

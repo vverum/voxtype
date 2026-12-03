@@ -147,6 +147,7 @@ pub(crate) async fn dispatch(
         Commands::TranscribeWorker {
             model,
             language,
+            language_weights,
             translate,
             threads,
             initial_prompt,
@@ -161,6 +162,10 @@ pub(crate) async fn dispatch(
             if let Some(l) = language {
                 // Parse comma-separated language string back to LanguageConfig
                 whisper_config.language = config::LanguageConfig::from_comma_separated(&l);
+            }
+            if let Some(w) = language_weights {
+                whisper_config.language_weights = config::parse_language_weights(&w)
+                    .map_err(|e| anyhow::anyhow!("--language-weights: {e}"))?;
             }
             if translate {
                 whisper_config.translate = true;

@@ -1,5 +1,7 @@
 //! Language configuration.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 /// Language tokens accepted by the Cohere Transcribe checkpoint.
@@ -68,6 +70,45 @@ impl LanguageConfig {
         } else {
             LanguageConfig::Multiple(parts)
         }
+    }
+}
+
+pub fn parse_language_weights(s: &str) -> Result<BTreeMap<String, f32>, String> {
+    let mut weights = BTreeMap::new();
+    for pair in s.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+        let (lang, weight) = pair
+            .split_once('=')
+            .ok_or_else(|| format!("expected LANG=WEIGHT, got {pair:?}"))?;
+        let lang = lang.trim();
+        if lang.is_empty() {
+            return Err(format!("missing language code in {pair:?}"));
+        }
+        let weight: f32 = weight
+            .trim()
+            .parse()
+            .map_err(|_| format!("weight for {lang:?} is not a number: {:?}", weight.trim()))?;
+        if !weight.is_finite() || weight < 0.0 {
+            return Err(format!(
+                "weight for {lang:?} must be zero or positive, got {weight}"
+            ));
+        }
+        weights.insert(lang.to_string(), weight);
+    }
+    Ok(weights)
+}
+
+pub fn format_language_weights(weights: &BTreeMap<String, f32>) -> String {
+    weights
+        .iter()
+        .map(|(lang, weight)| format!("{lang}={weight}"))
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+pub fn language_weight(weights: &BTreeMap<String, f32>, lang: &str) -> f32 {
+    match weights.get(lang) {
+        Some(w) if w.is_finite() && *w >= 0.0 => *w,
+        _ => 1.0,
     }
 }
 
@@ -175,5 +216,61 @@ mod tests {
         assert!(!config.is_auto());
         assert!(!config.is_multiple());
         assert_eq!(config.primary(), "en");
+    }
+
+    #[test]
+    fn language_weights_parse_from_toml() {
+        let toml_str = r#"
+            [whisper]
+            model = "base"
+            language = ["en", "ru"]
+            language_weights = { en = 1.0, ru = 0.4 }
+        "#;
+
+        #[derive(Deserialize)]
+        struct TestConfig {
+            whisper: WhisperConfig,
+        }
+
+        let config: TestConfig = toml::from_str(toml_str).unwrap();
+        assert_eq!(config.whisper.language_weights.get("ru"), Some(&0.4));
+        assert_eq!(config.whisper.language_weights.get("en"), Some(&1.0));
+    }
+
+    #[test]
+    fn language_weights_default_to_empty() {
+        assert!(WhisperConfig::default().language_weights.is_empty());
+    }
+
+    #[test]
+    fn language_weights_parse_and_format_round_trip() {
+        let weights = parse_language_weights(" en=1 , ru = 0.5,").unwrap();
+        assert_eq!(weights.get("en"), Some(&1.0));
+        assert_eq!(weights.get("ru"), Some(&0.5));
+        assert_eq!(format_language_weights(&weights), "en=1,ru=0.5");
+        assert_eq!(
+            parse_language_weights(&format_language_weights(&weights)).unwrap(),
+            weights
+        );
+        assert!(parse_language_weights("").unwrap().is_empty());
+    }
+
+    #[test]
+    fn language_weights_reject_malformed_input() {
+        assert!(parse_language_weights("en").is_err());
+        assert!(parse_language_weights("=1").is_err());
+        assert!(parse_language_weights("en=x").is_err());
+        assert!(parse_language_weights("en=-1").is_err());
+        assert!(parse_language_weights("en=inf").is_err());
+    }
+
+    #[test]
+    fn language_weight_defaults_to_one() {
+        let mut weights = BTreeMap::new();
+        weights.insert("ru".to_string(), 0.25);
+        weights.insert("de".to_string(), -2.0);
+        assert_eq!(language_weight(&weights, "ru"), 0.25);
+        assert_eq!(language_weight(&weights, "en"), 1.0);
+        assert_eq!(language_weight(&weights, "de"), 1.0);
     }
 }

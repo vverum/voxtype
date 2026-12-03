@@ -949,6 +949,27 @@ VOXTYPE_ENGINE=cohere VOXTYPE_LANGUAGE=de voxtype config get cohere.language   #
 
 Earlier releases set only `whisper.language` (and `gguf.language` for GGUF), so with another engine these did nothing.
 
+### language_weights
+
+**Type:** Table of language code to number
+**Default:** empty (every language weighs 1.0)
+**Required:** No
+**CLI:** `--language-weights en=1,ru=0.5`
+**Environment:** `VOXTYPE_LANGUAGE_WEIGHTS=en=1,ru=0.5`
+
+Relative weights for the languages in a `language` set. Whisper reports a probability for each language; voxtype multiplies each one by its weight and picks the highest result. A language without a weight counts as 1.0, so a weight below 1 makes that language harder to pick and a weight above 1 makes it easier. A weight of 0 never wins unless every language scores 0. Weights must be zero or positive.
+
+Use this when you mostly speak one language and Whisper sometimes picks the other one on short or unclear phrases.
+
+```toml
+[whisper]
+language = ["en", "ru"]
+# Mostly English: Russian has to be twice as likely before it is chosen
+language_weights = { en = 1.0, ru = 0.5 }
+```
+
+Weights only apply when `language` lists more than one language, and only with local Whisper (`mode = "local"`, including `gpu_isolation`). A single language, `"auto"`, the remote backend and other engines ignore them. The daemon log shows the probability and weighted score of the chosen language.
+
 ### translate
 
 **Type:** Boolean
@@ -5400,6 +5421,7 @@ Any config file setting can be overridden via environment variable. These are ap
 | `VOXTYPE_MODEL` | string | `whisper.model` |
 | `VOXTYPE_ENGINE` | string | `engine` |
 | `VOXTYPE_LANGUAGE` | string | the active engine's language (`whisper.language`, `cohere.language`, `gguf.language`, `sensevoice.language`, `openvino.language` or `soniox.language_hints`) |
+| `VOXTYPE_LANGUAGE_WEIGHTS` | string (`en=1,ru=0.5`) | `whisper.language_weights` |
 | `VOXTYPE_TRANSLATE` | bool | `whisper.translate` |
 | `VOXTYPE_THREADS` | integer | `whisper.threads` |
 | `VOXTYPE_GPU_ISOLATION` | bool | `whisper.gpu_isolation` |

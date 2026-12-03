@@ -168,6 +168,7 @@ config file:
 voxtype --engine cohere --language de daemon     # sets cohere.language
 VOXTYPE_LANGUAGE=fr voxtype daemon               # sets the active engine's language
 voxtype --language en,fr daemon                  # Whisper: detect between the two
+voxtype --language en,fr --language-weights fr=0.5 daemon   # ...favouring English
 ```
 
 Whisper takes a code, `auto` or a set; Cohere one of its 14 codes; GGUF,

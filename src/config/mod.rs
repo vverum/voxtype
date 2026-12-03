@@ -41,7 +41,10 @@ pub use history::{
     DEFAULT_EXCLUDE_APPS as DEFAULT_HISTORY_EXCLUDE_APPS,
 };
 pub use hotkey::{ActivationMode, HotkeyConfig};
-pub use language::{LanguageConfig, COHERE_LANGUAGES};
+pub use language::{
+    format_language_weights, language_weight, parse_language_weights, LanguageConfig,
+    COHERE_LANGUAGES,
+};
 pub use load::{load_config, resolve_config_file, save_config};
 pub use meeting::{
     MeetingActionsConfig, MeetingAudioConfig, MeetingCalendarConfig, MeetingConfig,

@@ -1,5 +1,7 @@
 //! Whisper-specific configuration.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use super::{default_on_demand_loading, LanguageConfig};
@@ -38,6 +40,9 @@ pub struct WhisperConfig {
     /// Examples: "en", "auto", ["en", "fr"]
     #[serde(default)]
     pub language: LanguageConfig,
+
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub language_weights: BTreeMap<String, f32>,
 
     /// Translate to English if source language is not English
     #[serde(default)]
@@ -276,6 +281,7 @@ impl Default for WhisperConfig {
             backend: None, // Deprecated alias
             model: "base.en".to_string(),
             language: LanguageConfig::default(),
+            language_weights: BTreeMap::new(),
             translate: false,
             threads: None,
             on_demand_loading: default_on_demand_loading(),

@@ -8,8 +8,9 @@
 //! - Constrained auto-detect: Detect from a user-specified subset of languages
 
 use super::{RuntimeMetadata, TimedSegment, Transcriber};
-use crate::config::{Config, LanguageConfig, WhisperConfig};
+use crate::config::{language_weight, Config, LanguageConfig, WhisperConfig};
 use crate::error::TranscribeError;
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -23,6 +24,7 @@ pub struct WhisperTranscriber {
     ctx: WhisperContext,
     /// Language configuration (single, auto, or array)
     language: LanguageConfig,
+    language_weights: BTreeMap<String, f32>,
     /// Whether to translate to English
     translate: bool,
     /// Number of threads to use
@@ -117,6 +119,7 @@ impl WhisperTranscriber {
         Ok(Self {
             ctx,
             language: config.language.clone(),
+            language_weights: config.language_weights.clone(),
             translate: config.translate,
             threads,
             context_window_optimization: config.context_window_optimization,
@@ -325,22 +328,21 @@ impl WhisperTranscriber {
             .lang_detect(0, self.threads)
             .map_err(|e| TranscribeError::InferenceFailed(format!("lang_detect failed: {}", e)))?;
 
-        // Find the highest-probability language from our allowed set
-        let mut best_lang = None;
-        let mut best_prob = -1.0f32;
-
+        let mut candidates = Vec::new();
         for lang in allowed {
             if let Some(lang_id) = whisper_rs::get_lang_id(lang) {
                 if let Some(&prob) = probs.get(lang_id as usize) {
-                    if prob > best_prob {
-                        best_prob = prob;
-                        best_lang = Some(lang.clone());
-                    }
+                    candidates.push((lang.as_str(), prob));
                 }
             } else {
                 tracing::warn!("Unknown language code '{}' in language array", lang);
             }
         }
+        let (best_lang, best_prob, best_score) =
+            match pick_weighted_language(&candidates, &self.language_weights) {
+                Some((lang, prob, score)) => (Some(lang.to_string()), prob, score),
+                None => (None, -1.0, -1.0),
+            };
 
         let selected = best_lang.unwrap_or_else(|| {
             tracing::warn!(
@@ -353,16 +355,42 @@ impl WhisperTranscriber {
 
         // Log the detection result
         let detected_lang = whisper_rs::get_lang_str(detected_id).unwrap_or("unknown");
-        tracing::info!(
-            "Language detection: Whisper detected '{}', selected '{}' (prob={:.1}%) from allowed {:?}",
-            detected_lang,
-            selected,
-            best_prob * 100.0,
-            allowed
-        );
+        if self.language_weights.is_empty() {
+            tracing::info!(
+                "Language detection: Whisper detected '{}', selected '{}' (prob={:.1}%) from allowed {:?}",
+                detected_lang,
+                selected,
+                best_prob * 100.0,
+                allowed
+            );
+        } else {
+            tracing::info!(
+                "Language detection: Whisper detected '{}', selected '{}' (prob={:.1}%, weighted score={:.3}) from allowed {:?} with weights {:?}",
+                detected_lang,
+                selected,
+                best_prob * 100.0,
+                best_score,
+                allowed,
+                self.language_weights
+            );
+        }
 
         Ok(selected)
     }
+}
+
+fn pick_weighted_language<'a>(
+    candidates: &[(&'a str, f32)],
+    weights: &BTreeMap<String, f32>,
+) -> Option<(&'a str, f32, f32)> {
+    let mut best: Option<(&'a str, f32, f32)> = None;
+    for &(lang, prob) in candidates {
+        let score = prob * language_weight(weights, lang);
+        if best.is_none_or(|(_, _, best_score)| score > best_score) {
+            best = Some((lang, prob, score));
+        }
+    }
+    best
 }
 
 impl Transcriber for WhisperTranscriber {
@@ -918,6 +946,34 @@ fn report_gpu_outcome(backend: &str, requested: i32, devices: &[String]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn weighted_language_pick_without_weights_takes_highest_probability() {
+        let candidates = [("en", 0.4), ("ru", 0.5)];
+        let picked = pick_weighted_language(&candidates, &BTreeMap::new());
+        assert_eq!(picked.map(|(l, _, _)| l), Some("ru"));
+    }
+
+    #[test]
+    fn weighted_language_pick_applies_weights() {
+        let candidates = [("en", 0.4), ("ru", 0.5)];
+        let weights = BTreeMap::from([("ru".to_string(), 0.5)]);
+        let (lang, prob, score) = pick_weighted_language(&candidates, &weights).unwrap();
+        assert_eq!(lang, "en");
+        assert_eq!(prob, 0.4);
+        assert_eq!(score, 0.4);
+    }
+
+    #[test]
+    fn weighted_language_pick_keeps_first_on_tie_and_handles_empty() {
+        let candidates = [("en", 0.0), ("ru", 0.9)];
+        let weights = BTreeMap::from([("ru".to_string(), 0.0)]);
+        assert_eq!(
+            pick_weighted_language(&candidates, &weights).map(|(l, _, _)| l),
+            Some("en")
+        );
+        assert!(pick_weighted_language(&[], &weights).is_none());
+    }
 
     fn raw(start_cs: i64, end_cs: i64, text: &str) -> RawSegment {
         RawSegment {

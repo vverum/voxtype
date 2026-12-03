@@ -265,6 +265,12 @@ pub(crate) fn apply_cli_overrides(config: &mut config::Config, cli: &Cli) -> Opt
         config.whisper.initial_prompt = Some(prompt.clone());
     }
     apply_language(config, cli, engine_from_env);
+    if let Some(ref weights) = cli.language_weights {
+        match config::parse_language_weights(weights) {
+            Ok(weights) => config.whisper.language_weights = weights,
+            Err(e) => tracing::warn!("Ignoring --language-weights: {}", e),
+        }
+    }
     if cli.translate {
         config.whisper.translate = true;
     }
